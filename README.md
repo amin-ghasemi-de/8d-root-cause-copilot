@@ -4,6 +4,8 @@
 
 > ⚠️ **Alle Daten sind fiktiv.** Teil „Konsole K-300“, Maschinen, Messwerte, FMEA und 8D-Berichte wurden für dieses Projekt erfunden. Gebaut in einer eigenen Microsoft-365-Testumgebung mit Copilot-Studio-Testlizenz. Der Agent ist nicht veröffentlicht (Status *Draft*); alle Tests liefen im Testbereich *Preview*.
 
+🎬 **Demo-Video (2 min, ohne Ton, mit Untertiteln):** https://youtu.be/6PzpjZTw95Y
+
 ---
 
 ## Überblick
