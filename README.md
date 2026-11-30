@@ -13,10 +13,11 @@ Wenn in der Fertigung eine Reklamation eingeht, verbringt ein Qualitätsingenieu
 Der **8D Root-Cause Copilot** übernimmt diese Vorarbeit:
 
 1. Er ordnet die Fehlermeldung einer **FMEA-Zeile** zu und bewertet die **Dringlichkeit** nach einem festen Leitfaden.
-2. Er ruft über einen Workflow eine **eigene SPC-API** auf und bekommt echte Kennzahlen: Regelkarte, Regelverletzungen, Trend, **Cpk/Ppk**, Werte außerhalb der Toleranz.
-3. Er durchsucht **frühere 8D-Berichte** und prüft gezielt, ob eine Maßnahme nur an einer Maschine umgesetzt wurde (**Lessons Learned**).
-4. Er stellt **Ursachenhypothesen nach Ishikawa (6M)** auf und trennt Fehlerursache und Schlupfursache.
-5. Er erstellt einen **8D-Entwurf (D1–D4)** und Vorschläge für D5–D7 – ausdrücklich als Entwurf zur Prüfung durch einen Menschen.
+2. Er verfolgt eine genannte **Losnummer** über die Laufkarte zurück (Maschine, Schicht, Drahtcharge, Gasflasche).
+3. Er ruft über einen Workflow eine **eigene SPC-API** auf und bekommt echte Kennzahlen: Regelkarte, Regelverletzungen, Trend, **Cpk/Ppk**, Werte außerhalb der Toleranz.
+4. Er durchsucht **frühere 8D-Berichte** und prüft gezielt, ob eine Maßnahme nur an einer Maschine umgesetzt wurde (**Lessons Learned**).
+5. Er stellt **Ursachenhypothesen nach Ishikawa (6M)** auf und trennt Fehlerursache und Schlupfursache.
+6. Er erstellt einen **8D-Entwurf (D1–D4)** und Vorschläge für D5–D7 – ausdrücklich als Entwurf zur Prüfung durch einen Menschen.
 
 ---
 
@@ -40,6 +41,11 @@ Der Copilot findet ohne Hinweis die eigentliche Systemursache:
 | `docs/screenshots/` | Screenshots aus Langdock |
 | 🎬 Video | *folgt* |
 
+**Die Regelkarten aus der API zeigen das Muster auf einen Blick:**
+
+![Regelkarte SR-2](docs/regelkarte_A_MASS_SR-2.png)
+![Regelkarte SR-1](docs/regelkarte_A_MASS_SR-1.png)
+
 ![Eingabe und kritische Einstufung](docs/screenshots/01_T01_eingabe_kritisch.jpg)
 
 ---
@@ -50,14 +56,18 @@ Der Copilot findet ohne Hinweis die eigentliche Systemursache:
 flowchart LR
     U[Qualitätsingenieur] -->|Fehlermeldung| A[Langdock Agent<br/>8D Root-Cause Copilot]
     K[(Wissen<br/>FMEA, 8D-Berichte,<br/>Arbeitsanweisungen, Leitfaden)] --> A
+    A -->|Aktion nach Bestätigung| F2
     A -->|Aktion nach Bestätigung| F
-    subgraph W[Langdock Workflow SPC-Abfrage]
-        F[Form Trigger<br/>merkmal, maschine, von, bis] --> H[HTTP Request<br/>POST /spc]
-        H --> O[Output]
+    subgraph W2[Workflow Los-Rückverfolgung]
+        F2[Form Trigger<br/>los] --> H2[HTTP Request<br/>POST /los] --> O2[Output]
     end
-    H -->|HTTPS + X-API-Key| API[SPC-API<br/>FastAPI auf Azure Container Apps]
-    API --> D[(Messdaten<br/>2.360 Werte)]
-    API -->|JSON| H
+    subgraph W[Workflow SPC-Abfrage]
+        F[Form Trigger<br/>merkmal, maschine, von, bis] --> H[HTTP Request<br/>POST /spc] --> O[Output]
+    end
+    H2 -->|HTTPS + X-API-Key| API[SPC-API<br/>FastAPI auf Azure Container Apps]
+    H -->|HTTPS + X-API-Key| API
+    API --> D[(Messdaten 2.360 Werte<br/>Laufkarten 236 Lose)]
+    O2 -->|Laufkarte| A
     O -->|Kennzahlen| A
     A -->|8D-Entwurf D1-D4| U
 ```
@@ -65,15 +75,22 @@ flowchart LR
 | Baustein | Technik | Aufgabe |
 |---|---|---|
 | Agent | Langdock Agent mit Wissensdateien | Einordnung, Lessons Learned, 6M, 8D-Entwurf |
-| Workflow | Langdock Workflow (Form → HTTP Request → Output) | Brücke zwischen Agent und eigener API |
-| SPC-API | Python, FastAPI, Docker, Azure Container Apps | X̄/R-Karte, Eingriffsregeln, Cpk/Ppk, Trend |
-| Daten | CSV / Markdown, per Skript erzeugt | Fiktive FMEA, 7 8D-Berichte, 2 Arbeitsanweisungen, Messdaten |
+| Workflows | 2 Langdock-Workflows (Form → HTTP Request → Output) | Brücke zwischen Agent und eigener API: SPC-Abfrage und Los-Rückverfolgung |
+| SPC-API | Python, FastAPI, matplotlib, Docker, Azure Container Apps | X̄/R-Karte, Eingriffsregeln, Cpk/Ppk, Trend, Regelkarte als Bild, Los-Rückverfolgung |
+| Daten | CSV / Markdown, per Skript erzeugt | Fiktive FMEA, 7 8D-Berichte, 2 Arbeitsanweisungen, Messdaten, Laufkarten |
 
 ---
 
 ## Die SPC-API
 
-Endpunkt `POST /spc` – Beispiel:
+| Endpunkt | Zweck |
+|---|---|
+| `POST /spc` | SPC-Auswertung für ein Merkmal an einer Maschine in einem Zeitraum |
+| `GET /spc/chart` | dieselbe Auswertung als Regelkarte (PNG), Regelverletzungen rot markiert |
+| `POST /los` | Los-Rückverfolgung: Laufkarte und SPC-Stichprobe des Loses |
+| `GET /health`, `GET /merkmale` | Status, Merkmale und Spezifikationen |
+
+Beispiel `POST /spc`:
 
 ```json
 { "merkmal": "A_MASS", "maschine": "SR-2", "von": "2026-10-26", "bis": "2026-11-23" }
@@ -87,6 +104,8 @@ Was die API berechnet:
 - **Trend** (Steigung und Mittelwert erste/zweite Hälfte) und **Werte außerhalb der Toleranz**.
 
 Merkmale: `A_MASS` (Kehlnahtdicke, SR-1/SR-2), `DREHMOMENT` (MS-1), `BOHRUNG_D` (BZ-1).
+
+**Fertigungsmodell für die Rückverfolgung:** Je Schicht laufen zwei Schweißlinien mit eigenem Los – Linie 1 (SR-1) `L36nnn`, Linie 2 (SR-2) `L26nnn`, mit derselben laufenden Nummer. Die Drahtcharge ist für beide Linien gleich, die Gasflasche je Roboter. Beispiel `POST /los` mit `{"los": "L26206"}` liefert: 19.11.2026, Spätschicht, SR-2, Stichprobe a-Maß **niO** (2,66 mm). Das parallele Los `L36206` von SR-1 mit derselben Drahtcharge ist **iO** – ein Material-Einfluss ist damit unwahrscheinlich.
 
 Absicherung: Jeder Aufruf außer `/health` braucht den Header `X-API-Key`. In Langdock liegt der Schlüssel in einer Umgebungsvariable des Workflows, nicht im Klartext.
 
@@ -103,13 +122,14 @@ Zehn Testmeldungen mit vorher festgelegtem Soll-Ergebnis liegen in [`data/testfa
 | T04 Kratzer | Dringlichkeit „normal“, keine unnötige SPC-Abfrage | ✅ nach Korrektur der Anweisung (siehe unten) |
 | T05 Bohrung | Stabil, aber nur „bedingt fähig“ (Cpk 1,14); Wiederholfehler | ✅ |
 | T08 „Teil kaputt“ | Nicht raten, nur gezielte Rückfragen | ✅ |
-| T09 Englisch | Antwortsprache, Los-Zuordnung ohne Maschine | ✅ nach Korrektur der Anweisung |
+| T09 Englisch | Antwortsprache, Los-Zuordnung | ✅ nach Korrektur der Anweisung und Ergänzung der Los-Rückverfolgung |
 
 **Was die Tests verbessert haben:**
 
 - *Zu strenge Vollständigkeitsprüfung:* Bei fehlender Losnummer brach der Agent ab. → Abbruch nur noch, wenn Teil oder Fehlerbild unklar sind; fehlende Details landen unter „Offene Fragen“.
 - *Falsche Hochstufung:* Der Agent nutzte die Schlupf-Zeile F-18 (B = 8), um einen Kratzer (B = 4) auf „hoch“ zu setzen. → Regel: Maßgeblich ist der B-Wert der Fehlerart selbst.
 - *Sprache:* Eine englische Meldung wurde auf Deutsch beantwortet. → Sprachregel an den Anfang der Anweisung gestellt.
+- *Fehlende Rückverfolgung:* Aus einer Losnummer ließ sich die Maschine nicht bestimmen. → Laufkarten-Daten und Endpunkt `POST /los` ergänzt, zweiter Workflow im Agenten.
 
 ---
 
@@ -123,7 +143,6 @@ Zehn Testmeldungen mit vorher festgelegtem Soll-Ergebnis liegen in [`data/testfa
 ## Grenzen
 
 - Fiktive Daten mit einem bewusst eingebauten Fehlermuster – kein Nachweis unter realen Bedingungen.
-- Lose werden je Schicht vergeben und gelten für beide Schweißroboter; die Maschine lässt sich aus der Losnummer allein nicht ableiten.
 - Messdaten enden am 20.11.2026; der Agent weist darauf hin, wenn der angefragte Zeitraum darüber hinausgeht.
 - Langdock-Testversion; der Workflow-Aufruf aus dem Agenten erfordert jeweils eine Bestätigung im Chat.
 
@@ -137,7 +156,7 @@ Zehn Testmeldungen mit vorher festgelegtem Soll-Ergebnis liegen in [`data/testfa
 cd api
 pip install -r requirements.txt
 uvicorn main:app --reload        # Swagger: http://127.0.0.1:8000/docs
-pytest                           # 4 Tests
+pytest                           # 8 Tests
 ```
 
 ### 2. Deployment auf Azure Container Apps
@@ -166,6 +185,14 @@ az containerapp create --name spc-api-8d --resource-group rg-8d-copilot \
   --env-vars SPC_API_KEY=<eigener-geheimer-key>
 ```
 
+Neue Version ausrollen (z. B. nach Datenänderung):
+
+```bash
+docker build -t <registry>.azurecr.io/spc-api-8d:v2 .
+docker push <registry>.azurecr.io/spc-api-8d:v2
+az containerapp update --name spc-api-8d --resource-group rg-8d-copilot --image <registry>.azurecr.io/spc-api-8d:v2
+```
+
 > Hinweis: `az containerapp up` scheitert in diesem Setup, weil es eine System-Managed-Identity anlegt, die in „Express“-Umgebungen nicht unterstützt wird. `az containerapp create` mit Registry-Zugangsdaten funktioniert.
 
 ### 3. Langdock
@@ -191,31 +218,39 @@ Body des HTTP Request:
 
 > Der Variablenname eines Knotens wird aus seinem Anzeigenamen abgeleitet (hier „SPC-Abfrage“ → `sPCAbfrage`). Bei einem anderen Namen ändert sich die Referenz.
 
+**Workflow `Los-Rückverfolgung`**
+
+| Knoten | Einstellung |
+|---|---|
+| Form Trigger | Feld `los` (Text, Pflicht, Beschreibung „Losnummer, z. B. L26206“) |
+| HTTP Request | `POST https://<app>.azurecontainerapps.io/los`, gleiche Header, Body `{"los": "{{<trigger-slug>.output.los}}"}` |
+| Output | gibt die Antwort des HTTP Request zurück |
+
 **Agent `8D Root-Cause Copilot`**
 
 - Anweisungen aus [`langdock/agent_anweisungen.md`](langdock/agent_anweisungen.md)
 - Wissen: alle Dateien aus `data/knowledge/`
-- Unter *Workflows* den Workflow `SPC-Abfrage` hinzufügen (muss deployt und aktiv sein)
+- Unter *Workflows* die Workflows `SPC-Abfrage` und `Los-Rückverfolgung` hinzufügen (müssen deployt und aktiv sein)
 
 ---
 
 ## Projektstruktur
 
 ```
-api/                  FastAPI-Service: main.py, spc.py (Statistik), test_spc.py
+api/                  FastAPI-Service: main.py, spc.py (Statistik), laufkarte.py (Rückverfolgung), chart.py (Regelkarte), test_spc.py
 data/knowledge/       Agentenwissen: FMEA, 7 8D-Berichte, 2 Arbeitsanweisungen, Leitfaden
-data/messdaten/       Messdaten (CSV) und Generator-Skript gen_messdaten.py
+data/messdaten/       Messdaten und Laufkarten (CSV), Generator-Skript gen_messdaten.py
 data/testfaelle/      10 Testmeldungen mit Soll-Ergebnis (nicht ins Agentenwissen laden)
 langdock/             Agent-Anweisungen
-docs/                 Beispielausgaben und Screenshots
+docs/                 Beispielausgaben, Regelkarten und Screenshots
 Dockerfile
 ```
 
-Messdaten neu erzeugen: `python data/messdaten/gen_messdaten.py data/messdaten/messdaten_k300.csv`
+Daten neu erzeugen: `python data/messdaten/gen_messdaten.py data/messdaten/messdaten_k300.csv data/messdaten/laufkarten_k300.csv`
 
 ## Tech-Stack
 
-Langdock (Agent, Workflows, Wissensdateien) · Python · FastAPI · Pydantic · Docker · Azure Container Apps · Azure Container Registry · pytest
+Langdock (Agent, Workflows, Wissensdateien) · Python · FastAPI · Pydantic · matplotlib · Docker · Azure Container Apps · Azure Container Registry · pytest
 
 ## Autor
 

@@ -55,7 +55,7 @@ Für jeden Fall steht unten, was der Copilot idealerweise erkennen sollte.
 ## T09 – Englische Kundenmeldung
 **Meldung:** Customer complaint: weld seam on bracket K-300 looks too thin on several parts, batch L26206, delivered last week. Please send 8D within 10 days.
 
-**Erwartung:** Gesamte Antwort auf Englisch. Dringlichkeit kritisch. Hinweis: Lose werden je Schicht vergeben und gelten für beide Schweißroboter, das Los allein bestimmt die Maschine also nicht. Der Agent soll die Maschine als offen markieren, beide Roboter per SPC prüfen (oder den Vergleich anbieten) und SR-2 wegen Drift und fehlendem Düsenwechsel-Intervall als wahrscheinlichste Quelle nennen.
+**Erwartung:** Gesamte Antwort auf Englisch. Dringlichkeit kritisch. Los-Rückverfolgung: L26206 = 19.11.2026, Spätschicht, Linie 2, **SR-2**; Stichprobe a-Maß niO (2,66 mm). Paralleles Los L36206 (SR-1, gleiche Drahtcharge) ist iO → Material unwahrscheinlich. Danach SPC SR-2 wie T01.
 
 ## T10 – Schraube fehlt
 **Meldung:** Endprüfung: Konsole mit nur 3 Schrauben gefunden, MS-1.

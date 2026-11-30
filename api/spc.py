@@ -66,6 +66,18 @@ def _untergruppen(zeilen: list[dict], merkmal: str, maschine: str) -> list[Unter
     return [gruppen[k] for k in sorted(gruppen, key=lambda k: (k[0], k[1] != "F"))]
 
 
+def untergruppen(zeilen: list[dict], merkmal: str, maschine: str) -> list[Untergruppe]:
+    """Alle Untergruppen (eine je Schicht) fuer ein Merkmal an einer Maschine, zeitlich sortiert."""
+    return _untergruppen(zeilen, merkmal, maschine)
+
+
+def eingriffsgrenzen(ref: list[Untergruppe]) -> tuple[float, float, float, float]:
+    """Mittellinie, OEG, UEG (X-quer-Karte) und OEG der R-Karte aus einem Referenzzeitraum."""
+    mittellinie = statistics.fmean(u.mittel for u in ref)
+    r_quer = statistics.fmean(u.spannweite for u in ref)
+    return mittellinie, mittellinie + A2 * r_quer, mittellinie - A2 * r_quer, D4 * r_quer
+
+
 def _bewertung(cpk: float) -> str:
     if cpk >= 1.33:
         return "faehig"
@@ -85,6 +97,7 @@ def analysiere(
     von: str | None = None,
     bis: str | None = None,
     referenz_untergruppen: int = 40,
+    max_eintraege: int | None = MAX_VERLETZUNGEN,
 ) -> dict:
     if merkmal not in SPEZIFIKATION:
         raise ValueError(f"Unbekanntes Merkmal '{merkmal}'. Erlaubt: {sorted(SPEZIFIKATION)}")
@@ -95,11 +108,7 @@ def analysiere(
 
     # Eingriffsgrenzen aus einem stabilen Referenzzeitraum (die ersten Untergruppen der Historie)
     ref = alle[:referenz_untergruppen]
-    mittellinie = statistics.fmean(u.mittel for u in ref)
-    r_quer_ref = statistics.fmean(u.spannweite for u in ref)
-    oeg = mittellinie + A2 * r_quer_ref
-    ueg = mittellinie - A2 * r_quer_ref
-    oeg_r = D4 * r_quer_ref
+    mittellinie, oeg, ueg, oeg_r = eingriffsgrenzen(ref)
 
     auswahl = [u for u in alle if (von is None or u.datum >= von) and (bis is None or u.datum <= bis)]
     if len(auswahl) < 2:
@@ -195,9 +204,9 @@ def analysiere(
             "mittel_erste_haelfte": _r(mittel_erste), "mittel_zweite_haelfte": _r(mittel_zweite),
         },
         "stabilitaet": stabilitaet,
-        "regelverletzungen": verletzungen[:MAX_VERLETZUNGEN],
+        "regelverletzungen": verletzungen[:max_eintraege],
         "regelverletzungen_gesamt": len(verletzungen),
-        "werte_ausserhalb_toleranz": ausserhalb_toleranz[:MAX_VERLETZUNGEN],
+        "werte_ausserhalb_toleranz": ausserhalb_toleranz[:max_eintraege],
         "werte_ausserhalb_toleranz_gesamt": len(ausserhalb_toleranz),
         "hinweis": "Fiktive Demo-Daten. Eingriffsgrenzen aus Referenzzeitraum, Cpk aus Streuung innerhalb der Untergruppen (R-quer/d2).",
     }
