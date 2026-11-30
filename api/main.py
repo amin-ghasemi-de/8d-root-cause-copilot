@@ -1,4 +1,4 @@
-"""SPC-API fuer den 8D Root-Cause Copilot (Langdock).
+"""SPC-API fuer den 8D Root-Cause Copilot.
 
 Endpunkte:
   GET  /health      – Statuspruefung
@@ -53,7 +53,7 @@ def pruefe_key(x_api_key: str | None = Header(default=None)) -> None:
 
 
 def _leer_zu_none(wert: str | None) -> str | None:
-    """Langdock schickt leere Formularfelder als "" – das soll wie 'nicht gesetzt' wirken."""
+    """Leere Eingabefelder kommen als "" an – das soll wie 'nicht gesetzt' wirken."""
     return wert.strip() or None if wert is not None else None
 
 
